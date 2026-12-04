@@ -71,19 +71,22 @@ export function decryptContext(value: string, passphrase: string) {
     ]).toString('utf8'),
   )
 }
-const PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
+// HighLevel switches signing keys on 21 December 2026 at 07:30 UTC.
+const HIGHLEVEL_WEBHOOK_KEYS = [
+  `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAi2HR1srL4o18O8BRa7gVJY7G7bupbN3H9AwJrHCDiOg=
------END PUBLIC KEY-----`
+-----END PUBLIC KEY-----`,
+  `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAzhX2Zu2n99HuGVhwjXS13e9gkypdaI/p6YN8XLpFLOY=
+-----END PUBLIC KEY-----`,
+]
 export function verifyWebhook(raw: string, signature: string | null) {
+  if (!signature) return false
   try {
-    return (
-      !!signature &&
-      verify(
-        null,
-        Buffer.from(raw),
-        PUBLIC_KEY,
-        Buffer.from(signature, 'base64'),
-      )
+    const payload = Buffer.from(raw, 'utf8')
+    const signatureBytes = Buffer.from(signature, 'base64')
+    return HIGHLEVEL_WEBHOOK_KEYS.some((key) =>
+      verify(null, payload, key, signatureBytes),
     )
   } catch {
     return false

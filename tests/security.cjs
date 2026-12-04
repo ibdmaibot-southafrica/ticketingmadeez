@@ -61,6 +61,32 @@ test('billing maps exact live plan IDs and never grants unknown plans', () => {
     'free',
   )
 })
+test('webhook verifies signatures for both HighLevel keys during rotation', (t) => {
+  const fixtures = new Map([
+    [
+      'MCowBQYDK2VwAyEAi2HR1srL4o18O8BRa7gVJY7G7bupbN3H9AwJrHCDiOg=',
+      crypto.generateKeyPairSync('ed25519'),
+    ],
+    [
+      'MCowBQYDK2VwAyEAzhX2Zu2n99HuGVhwjXS13e9gkypdaI/p6YN8XLpFLOY=',
+      crypto.generateKeyPairSync('ed25519'),
+    ],
+  ])
+  const verify = crypto.verify
+  t.mock.method(crypto, 'verify', (algorithm, data, key, signature) => {
+    const der = crypto.createPublicKey(key).export({ format: 'der', type: 'spki' })
+    const fixture = fixtures.get(der.toString('base64'))
+    return verify(algorithm, data, fixture?.publicKey ?? key, signature)
+  })
+  const raw = '{"type": "Fixture", "label": "Café"}\n'
+  for (const { privateKey } of fixtures.values()) {
+    const signature = crypto
+      .sign(null, Buffer.from(raw), privateKey)
+      .toString('base64')
+    assert.equal(verifyWebhook(raw, signature), true)
+    assert.equal(verifyWebhook(raw.trimEnd(), signature), false)
+  }
+})
 test('webhook rejects missing, forged and attacker-signed signatures', () => {
   assert.equal(verifyWebhook('{}', null), false)
   assert.equal(verifyWebhook('{}', 'N/A'), false)
